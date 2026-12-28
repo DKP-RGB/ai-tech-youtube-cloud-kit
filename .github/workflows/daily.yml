@@ -1,0 +1,66 @@
+name: Daily AI Tech YouTube
+
+on:
+  workflow_dispatch:
+  schedule:
+    # 10:00 UTC = 15:30 IST. Scheduled publish time is 18:30 IST.
+    - cron: "0 10 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-video
+  cancel-in-progress: false
+
+jobs:
+  create-and-upload:
+    # Public repositories get free standard GitHub-hosted runner usage.
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Cache Hindi voice model
+        uses: actions/cache@v4
+        with:
+          path: assets
+          key: piper-hi-pratham-v1
+
+      - name: Install system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-noto-core
+
+      - name: Install Python packages
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install piper-tts
+
+      - name: Download Hindi voice if missing
+        run: |
+          mkdir -p assets
+          if [ ! -f assets/hi_IN-pratham-medium.onnx ]; then
+            python -m piper.download_voices --data-dir assets hi_IN-pratham-medium
+          fi
+
+      - name: Generate, render and upload
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          YOUTUBE_PRIVACY: private
+          CHANNEL_LANGUAGE: hi-IN
+          OUTPUT_DIR: output
+        run: python main.py
